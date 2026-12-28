@@ -94,9 +94,10 @@ def ensure_system_deps():
     # Install Node runtime deps for Three.js + HyperFrames + Playwright Chromium
     pkg_json = KIT / "package.json"
     if pkg_json.exists():
-        sh(["npm", "install", "--no-audit", "--no-fund", "three@0.187.0", "gsap@3.12.5", "playwright@1.50.0"], cwd=KIT, check=False)
-        sh(["npx", "playwright", "install", "chromium"], cwd=KIT, check=False)
-        sh(["npx", "playwright", "install-deps", "chromium"], cwd=KIT, check=False)
+        if not ((KIT / "node_modules/three/build/three.module.js").exists() and (KIT / "node_modules/gsap").exists() and (KIT / "node_modules/playwright").exists()):
+            sh(["npm", "install", "--no-audit", "--no-fund", "--save", "three@0.187.0", "gsap@3.12.5", "playwright@1.50.0"], cwd=KIT, check=False)
+            sh(["npx", "playwright", "install", "chromium"], cwd=KIT, check=False)
+            sh(["npx", "playwright", "install-deps", "chromium"], cwd=KIT, check=False)
 
 
 def stage_1_omnivoice() -> Path:
