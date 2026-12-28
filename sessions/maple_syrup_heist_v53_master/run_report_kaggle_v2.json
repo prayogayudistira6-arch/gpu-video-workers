@@ -1,0 +1,61 @@
+{
+  "started_at": "2026-12-28 12:46:18 UTC",
+  "environment": "kaggle",
+  "gpu": "Tesla T4, 15360 MiB | Tesla T4, 15360 MiB",
+  "stages": {
+    "omnivoice": {
+      "status": "ok",
+      "backend": "k2-fsa/OmniVoice",
+      "elapsed_s": 86.5
+    },
+    "whisper_lipsync": {
+      "status": "ok",
+      "backend": "fallback_bundled_words",
+      "word_count": 218,
+      "elapsed_s": 26.0
+    },
+    "threejs": {
+      "status": "ok",
+      "step": 2,
+      "key_shots": 15,
+      "detail": {
+        "mode": "full",
+        "step": 2,
+        "rendered": 889,
+        "totalFrames": 1778,
+        "fps": 30,
+        "determinism_pass": true,
+        "console_errors": [],
+        "elapsed_sec": 1475.48
+      },
+      "elapsed_s": 1683.9
+    },
+    "hyperframes": {
+      "status": "ok",
+      "step": 3,
+      "elapsed_s": 355.7
+    },
+    "remotion_composite": {
+      "status": "ok_remotion_native",
+      "elapsed_s": 661.7
+    }
+  },
+  "ffprobe_video": {
+    "programs": [],
+    "streams": [
+      {
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_transfer": "bt709",
+        "color_primaries": "bt709",
+        "r_frame_rate": "30/1"
+      }
+    ]
+  },
+  "status": "COMPLETE",
+  "final_mp4": "/kaggle/working/outputs/maple_heist_threejs_remotion_bt709.mp4",
+  "final_mb": 42.47,
+  "finished_at": "2026-12-28 13:34:15 UTC"
+}
