@@ -104,6 +104,11 @@ def stage_1_omnivoice() -> Path:
     script_txt = (KIT / "assets" / "script.txt").read_text(encoding="utf-8")
     bundled_vo = KIT / "assets" / "voice.mp3"
     vo_out = OUT / "voice_master.wav"
+    prebuilt = os.environ.get("PREBUILT_VO", "").strip()
+    if prebuilt and Path(prebuilt).exists():
+        sh(["ffmpeg", "-y", "-loglevel", "error", "-i", prebuilt, "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-ac", "2", str(vo_out)])
+        REPORT["stages"]["omnivoice"] = {"status": "ok_reused_omnivoice_gpu", "source": Path(prebuilt).name, "elapsed_s": round(time.time() - t0, 1)}
+        return vo_out
     if os.environ.get("SKIP_OMNIVOICE", "0") != "1":
         try:
             sh([sys.executable, "-m", "pip", "install", "-q", "omnivoice"], check=True)
@@ -128,6 +133,26 @@ def stage_1_omnivoice() -> Path:
                 print(f"  [OmniVoice] line {idx}/16 done", flush=True)
             import numpy as np
             full = np.concatenate(chunks, axis=0)
+            mono = np.max(np.abs(full), axis=1) if full.ndim == 2 else np.abs(full)
+            win = int(sr * 0.01)
+            n = len(mono) // win
+            if n > 0:
+                rms = np.sqrt(np.mean(mono[:n * win].reshape(n, win) ** 2, axis=1))
+                is_sil = rms < 0.014
+                keep_chunks = []
+                i = 0
+                while i < n:
+                    j = i
+                    while j < n and is_sil[j] == is_sil[i]:
+                        j += 1
+                    if not is_sil[i]:
+                        keep_chunks.append(full[i * win:j * win])
+                    else:
+                        run = j - i
+                        keep = 4 if (i == 0 or j == n) else min(run, 11 if run > 16 else run)
+                        keep_chunks.append(full[i * win:(i + keep) * win])
+                    i = j
+                full = np.concatenate(keep_chunks, axis=0)
             sf.write(str(raw_wav), full, sr)
             sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav), "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ar", "48000", "-ac", "2", str(vo_out)])
             del model
@@ -161,21 +186,26 @@ def stage_2_whisper_and_lipsync(vo_wav: Path) -> tuple[Path, Path]:
         wav16_tmp = WORK / "vo_16k_whisper.wav"
         sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(vo_wav), "-ac", "1", "-ar", "16000", str(wav16_tmp)])
         audio_np, _ = sf.read(str(wav16_tmp), dtype="float32")
-        for mname in ("large-v3-turbo", "medium.en", "base.en"):
+        for mname, mdev, mct in (
+            ("large-v3-turbo", dev, ctype),
+            ("medium.en", dev, ctype),
+            ("small.en", "cpu", "int8"),
+            ("base.en", "cpu", "int8"),
+        ):
             try:
-                print(f"[Stage 2] Loading faster-whisper '{mname}' on {dev} ({ctype})...", flush=True)
-                model = WhisperModel(mname, device=dev, compute_type=ctype)
+                print(f"[Stage 2] Loading faster-whisper '{mname}' on {mdev} ({mct})...", flush=True)
+                model = WhisperModel(mname, device=mdev, compute_type=mct)
                 segs, info = model.transcribe(audio_np, language="en", word_timestamps=True, vad_filter=False)
                 for seg in segs:
                     for w in (seg.words or []):
                         tok = w.word.strip()
                         if tok:
                             words_data.append({"w": tok, "s": round(float(w.start), 3), "e": round(float(w.end), 3)})
-                backend_used = f"faster-whisper:{mname}:{dev}"
+                backend_used = f"faster-whisper:{mname}:{mdev}"
                 del model
                 break
             except Exception as me:
-                print(f"  [Whisper] {mname} failed: {me}", flush=True)
+                print(f"  [Whisper] {mname} ({mdev}) failed: {me}", flush=True)
     except Exception as exc:
         print(f"[Stage 2 WARN] faster-whisper unavailable ({exc})", flush=True)
 
@@ -230,9 +260,9 @@ def stage_3_threejs() -> Path:
     keys = sorted(key_dir.glob("key_*.png"))
     make_contact_sheet(keys, OUT / "contact_sheet_threejs_15shots.jpg", cols=5)
 
-    # 2. Full sequence capture (step=3 on SwiftShader keeps cloud runtime ~4-8 min, step=1 on fast GPU)
+    # 2. Full sequence capture (step=2 on GPU, step=3 on CPU/fast cloud; supports --resume=true)
     step = int(os.environ.get("THREEJS_STEP", "3" if "cpu" in REPORT["gpu"].lower() else "2"))
-    sh(["node", str(KIT / "threejs_app/capture_frames.mjs"), f"--root={KIT}", f"--out={frames_dir}", "--mode=full", f"--step={step}"], cwd=KIT)
+    sh(["node", str(KIT / "threejs_app/capture_frames.mjs"), f"--root={KIT}", f"--out={frames_dir}", "--mode=full", f"--step={step}", "--resume=true"], cwd=KIT)
     in_fps = 30.0 / step
     out_mp4 = OUT / "threejs_base_bt709.mp4"
     sh([
@@ -342,10 +372,10 @@ def stage_5_remotion_and_master(threejs_mp4: Path, hud_webm: Path, vo_wav: Path,
 
     remotion_ok = False
     try:
-        sh(["npm", "install", "--no-audit", "--no-fund"], cwd=rem_dir, check=True)
+        sh(["npm", "install", "--legacy-peer-deps", "--no-audit", "--no-fund"], cwd=rem_dir, check=True)
         raw_rem = rem_dir / "out" / "maple_heist_remotion_raw.mp4"
         raw_rem.parent.mkdir(exist_ok=True)
-        sh(["npx", "remotion", "render", "src/index.ts", "MapleHeistMaster", str(raw_rem), "--codec=h264", "--crf=16", "--concurrency=2"], cwd=rem_dir, check=True)
+        sh(["npx", "remotion", "render", "src/index.ts", "MapleHeistMaster", str(raw_rem), "--codec=h264", "--crf=16", "--concurrency=2", "--gl=swangle"], cwd=rem_dir, check=True)
         if raw_rem.exists() and raw_rem.stat().st_size > 100_000:
             sh([
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_rem),
