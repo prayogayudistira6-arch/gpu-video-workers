@@ -1,0 +1,63 @@
+{
+  "started_at": "2026-12-28 13:23:53 UTC",
+  "environment": "colab",
+  "gpu": "Tesla T4, 15360 MiB",
+  "stages": {
+    "omnivoice": {
+      "status": "ok_reused_omnivoice_gpu",
+      "source": "voice_omnivoice_5926.wav",
+      "elapsed_s": 3.0
+    },
+    "whisper_lipsync": {
+      "status": "ok",
+      "backend": "faster-whisper:small.en:cpu",
+      "word_count": 216,
+      "elapsed_s": 76.7
+    },
+    "threejs": {
+      "status": "ok",
+      "step": 3,
+      "key_shots": 15,
+      "detail": {
+        "mode": "full",
+        "step": 3,
+        "rendered": 593,
+        "totalFrames": 1778,
+        "fps": 30,
+        "webgl_renderer": "ANGLE (Mesa, llvmpipe (LLVM 20.1.2 256 bits), OpenGL ES 3.2)",
+        "determinism_pass": true,
+        "console_errors": [],
+        "elapsed_sec": 667.05
+      },
+      "elapsed_s": 1060.4
+    },
+    "hyperframes": {
+      "status": "ok",
+      "step": 3,
+      "elapsed_s": 588.6
+    },
+    "remotion_composite": {
+      "status": "fallback_ffmpeg_composite",
+      "reason": "Command '['npx', 'remotion', 'render', 'src/index.ts', 'MapleHeistMaster', '/content/maple_work/kit/remotion_app/out/maple_heist_remotion_raw.mp4', '--codec=h264', '--crf=16', '--concurrency=2', '--gl=swangle']' returned non-zero exit status 1.",
+      "elapsed_s": 69.6
+    }
+  },
+  "ffprobe_video": {
+    "programs": [],
+    "streams": [
+      {
+        "width": 1080,
+        "height": 1920,
+        "pix_fmt": "yuv420p",
+        "color_space": "bt709",
+        "color_transfer": "bt709",
+        "color_primaries": "bt709",
+        "r_frame_rate": "30/1"
+      }
+    ]
+  },
+  "status": "COMPLETE",
+  "final_mp4": "/content/maple_work/outputs/maple_heist_threejs_remotion_bt709.mp4",
+  "final_mb": 23.86,
+  "finished_at": "2026-12-28 13:56:51 UTC"
+}
