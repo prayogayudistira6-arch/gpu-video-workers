@@ -121,7 +121,7 @@ def stage_1_omnivoice() -> Path:
             for idx, line in enumerate([l.strip() for l in script_txt.splitlines() if l.strip()], 1):
                 audio = model.generate(
                     text=line,
-                    instruct="male, mid pitch, crisp engaging american documentary narrator",
+                    instruct="male, moderate pitch, american accent",
                     speed=1.08,
                 )
                 chunks.append(audio[0])
@@ -156,11 +156,16 @@ def stage_2_whisper_and_lipsync(vo_wav: Path) -> tuple[Path, Path]:
 
         dev = "cuda" if torch.cuda.is_available() else "cpu"
         ctype = "float16" if dev == "cuda" else "int8"
+        import numpy as np
+        import soundfile as sf
+        wav16_tmp = WORK / "vo_16k_whisper.wav"
+        sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(vo_wav), "-ac", "1", "-ar", "16000", str(wav16_tmp)])
+        audio_np, _ = sf.read(str(wav16_tmp), dtype="float32")
         for mname in ("large-v3-turbo", "medium.en", "base.en"):
             try:
                 print(f"[Stage 2] Loading faster-whisper '{mname}' on {dev} ({ctype})...", flush=True)
                 model = WhisperModel(mname, device=dev, compute_type=ctype)
-                segs, info = model.transcribe(str(vo_wav), language="en", word_timestamps=True, vad_filter=False)
+                segs, info = model.transcribe(audio_np, language="en", word_timestamps=True, vad_filter=False)
                 for seg in segs:
                     for w in (seg.words or []):
                         tok = w.word.strip()
